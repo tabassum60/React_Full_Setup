@@ -9,6 +9,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish-image:
     name: Build & Push to Amazon ECR
@@ -56,14 +60,41 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push to Amazon ECR
+        id: build-push
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify & Summarize ECR Image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY || 'react-full-setup' }}
+          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          IMAGE_DIGEST: ${{ steps.build-push.outputs.digest }}
+        run: |
+          aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --region "$AWS_REGION" \
+            --image-ids imageTag=latest \
+            --output table
+
+          {
+            echo "### Amazon ECR Push Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Region** | \`$AWS_REGION\` |"
+            echo "| **Registry** | \`$ECR_REGISTRY\` |"
+            echo "| **Repository** | \`$ECR_REPOSITORY\` |"
+            echo "| **Latest Image URI** | \`$ECR_REGISTRY/$ECR_REPOSITORY:latest\` |"
+            echo "| **Digest** | \`$IMAGE_DIGEST\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Deploy to Server (Optional)
