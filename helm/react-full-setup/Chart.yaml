@@ -1,0 +1,6 @@
+apiVersion: v2
+name: react-full-setup
+description: Production-ready Helm chart for React Full Setup (Vite + Nginx)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
